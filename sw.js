@@ -3,7 +3,7 @@
 // phones fetch the new files; old caches are deleted when the new version takes over.
 // tests/sw.test.js fails if a file in css/, js/ or icons/ is missing from ASSETS.
 
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = `fitness-${VERSION}`;
 
 const ASSETS = [
