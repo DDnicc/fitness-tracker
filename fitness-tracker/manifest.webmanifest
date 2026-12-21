@@ -1,0 +1,18 @@
+{
+  "id": "./",
+  "name": "Fitness Tracker",
+  "short_name": "Fitness",
+  "description": "Log diet, body weight and gym workouts in seconds. All data stays on your phone.",
+  "lang": "en-AU",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#0B7F70",
+  "background_color": "#F7F8FA",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

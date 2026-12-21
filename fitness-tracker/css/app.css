@@ -1,0 +1,188 @@
+/* Fitness Tracker styles. Teal accent, light and dark mode, iPhone safe areas. */
+
+:root {
+  --accent: #0B7F70;  --on-accent: #fff;
+  --bg: #F7F8FA;  --surface: #fff;  --text: #14181F;  --muted: #5B6472;  --border: #E3E6EB;
+  --good: #1E9E5A;  --ok: #B7791F;  --hard: #C2410C;  --vhard: #B42318;  --danger: #B42318;
+  --on-status: #fff;
+  --tabbar: 58px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --accent: #2DD4BF;  --on-accent: #06201C;
+    --bg: #0E1116;  --surface: #171B22;  --text: #EEF1F5;  --muted: #9AA3B2;  --border: #262C36;
+    --good: #4ADE80;  --ok: #FBBF24;  --hard: #FB923C;  --vhard: #F87171;  --danger: #F87171;
+    --on-status: #0E1116;
+  }
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  padding-top: env(safe-area-inset-top);
+}
+[hidden] { display: none !important; }
+main {
+  max-width: 640px; margin: 0 auto;
+  padding: 12px 16px calc(var(--tabbar) + env(safe-area-inset-bottom) + 96px);
+}
+.tab-panel { display: none; }
+.tab-panel.on { display: block; }
+
+/* ---- Cards and text ---- */
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 14px; margin: 0 0 12px; }
+.card > * + * { margin-top: 10px; }
+.card h2 { font-size: 12px; margin: 0; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+.muted { color: var(--muted); }
+.small { font-size: 13px; }
+.block { display: block; }
+.big { font-size: 28px; font-weight: 700; }
+.unit { font-size: 16px; font-weight: 500; color: var(--muted); }
+p { margin: 0; }
+
+/* ---- Controls (44px minimum tap targets, 16px text so iOS doesn't zoom) ---- */
+input[type=text], input[type=date] {
+  width: 100%; min-height: 44px; padding: 8px 12px; font: inherit; color: var(--text);
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+}
+input:focus-visible, button:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.big-input { font-size: 28px; font-weight: 700; }
+button { font: inherit; color: var(--text); cursor: pointer; }
+.btn {
+  min-height: 44px; min-width: 44px; padding: 8px 14px; background: var(--bg);
+  border: 1px solid var(--border); border-radius: 10px;
+}
+.btn.primary { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+.btn.danger { color: var(--danger); border-color: var(--danger); }
+.btn.icon { font-size: 22px; padding: 0; }
+.btn:disabled { opacity: .45; }
+.link { background: none; border: 0; min-height: 44px; padding: 0 4px; color: var(--accent); text-align: left; font-weight: 600; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.row.tight { flex-wrap: nowrap; }
+.row.between { justify-content: space-between; }
+.grow { flex: 1; min-width: 0; }
+.wide { width: 100%; }
+.grid2 { display: grid; grid-template-columns: 1fr; gap: 12px; } /* kg and reps steppers stack so each input stays wide enough */
+.grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.field { display: block; font-size: 12px; color: var(--muted); }
+.field input { margin-top: 2px; padding: 8px 6px; text-align: center; font-size: 16px; } /* 16px+ stops iOS zooming on focus */
+.stepper input { flex: 1; min-width: 0; text-align: center; font-size: 20px; font-weight: 600; padding: 8px 4px; }
+.check { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.check input { width: 24px; height: 24px; accent-color: var(--accent); }
+
+/* Segmented buttons (meal, effort, rest length) */
+.seg { display: flex; gap: 6px; }
+.seg.wrap { flex-wrap: wrap; }
+.seg button { flex: 1 1 auto; min-width: 0; min-height: 44px; padding: 6px 8px; /* auto basis: longer labels get more room, so nothing overflows */ background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
+.seg button.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+.seg button.on.e0 { background: var(--good); border-color: var(--good); color: var(--on-status); }
+.seg button.on.e1 { background: var(--ok); border-color: var(--ok); color: var(--on-status); }
+.seg button.on.e2 { background: var(--hard); border-color: var(--hard); color: var(--on-status); }
+.seg button.on.e3 { background: var(--vhard); border-color: var(--vhard); color: var(--on-status); }
+.toggle { min-height: 44px; padding: 6px 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; }
+.toggle.on { background: var(--accent); color: var(--on-accent); border-color: var(--accent); font-weight: 600; }
+
+/* Chips */
+.chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 4px; -webkit-overflow-scrolling: touch; }
+.chip {
+  flex: none; min-height: 44px; max-width: 70vw; padding: 6px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 22px;
+}
+.chip.on { border-color: var(--accent); color: var(--accent); font-weight: 600; }
+
+/* Date bar */
+.datebar { display: flex; gap: 8px; margin-bottom: 12px; }
+.datebar input { flex: 1; min-width: 0; background: var(--surface); }
+
+/* Lists */
+.list { list-style: none; margin: 0; padding: 0; }
+.item { display: flex; gap: 12px; align-items: center; width: 100%; min-height: 48px; padding: 8px 0; background: none; border: 0; border-bottom: 1px solid var(--border); text-align: left; }
+.list li:last-child .item { border-bottom: 0; }
+.tag { flex: none; min-width: 28px; padding: 2px 8px; font-size: 12px; text-align: center; color: var(--muted); background: var(--bg); border-radius: 8px; }
+.last { padding: 8px 10px; background: var(--bg); border-radius: 10px; }
+.last:empty { display: none; }
+
+/* Weight */
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.tiles > * + * { margin-top: 0; }
+.trend svg { width: 100%; height: auto; display: block; }
+
+/* ---- Import screen ---- */
+.imp-head { margin-bottom: 12px; }
+.imp-title { font-size: 18px; margin: 0; color: var(--text); text-transform: none; letter-spacing: 0; }
+.field.inline { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
+.field.inline .year { width: 90px; margin: 0; }
+textarea.paste, select {
+  width: 100%; font: inherit; font-size: 16px; color: var(--text);
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+}
+textarea.paste { min-height: 180px; padding: 10px 12px; resize: vertical; }
+select { min-height: 44px; padding: 8px 10px; margin-top: 2px; }
+.imp-list { list-style: none; margin: 0; padding: 0; }
+.imp-row { display: flex; gap: 8px; padding: 10px 0; border-bottom: 1px solid var(--border); }
+.imp-row.st-duplicate { opacity: .55; }
+.imp-check { flex: none; width: 44px; min-height: 44px; display: flex; justify-content: center; padding-top: 2px; }
+.imp-check input { width: 24px; height: 24px; accent-color: var(--accent); }
+.imp-body > * + * { margin-top: 2px; }
+.imp-meta { display: flex; gap: 8px; align-items: center; }
+.imp-main { font-weight: 600; }
+.imp-why { color: var(--ok); }
+.st-fix .imp-why, .st-unparsed .imp-why { color: var(--danger); }
+.badge { display: inline-block; font-size: 12px; font-weight: 600; padding: 1px 8px; border-radius: 10px; border: 1px solid currentColor; }
+.b-ok { color: var(--good); }
+.b-check, .b-clash { color: var(--ok); }
+.b-fix, .b-unparsed { color: var(--danger); }
+.b-duplicate { color: var(--muted); }
+.imp-edit { margin-top: 8px; padding: 10px; background: var(--bg); border-radius: 10px; }
+.imp-edit > * + * { margin-top: 8px; }
+.imp-edit input[type=text], .imp-edit input[type=date] { background: var(--surface); }
+.imp-footer {
+  position: sticky; bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 8px);
+  padding: 8px 0 0; background: var(--surface);
+}
+
+/* ---- Tab bar ---- */
+.tabbar {
+  position: fixed; left: 0; right: 0; bottom: 0; display: flex;
+  padding-bottom: env(safe-area-inset-bottom); background: var(--surface); border-top: 1px solid var(--border);
+}
+.tabbar button { flex: 1; height: var(--tabbar); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; background: none; border: 0; font-size: 12px; color: var(--muted); }
+.tabbar .ico { font-size: 20px; line-height: 1; }
+.tabbar button.on { color: var(--accent); font-weight: 600; }
+.tabbar button { position: relative; }
+.tabbar button.badge::after { /* backup-due dot on the Data tab */
+  content: ''; position: absolute; top: 8px; left: calc(50% + 10px);
+  width: 10px; height: 10px; border-radius: 50%; background: var(--danger); border: 2px solid var(--surface);
+}
+
+/* Data tab */
+.file-btn { display: flex; align-items: center; justify-content: center; position: relative; cursor: pointer; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.card.warn { border: 2px solid var(--ok); }
+.error { color: var(--danger); }
+.subhead { font-weight: 600; padding-top: 6px; border-top: 1px solid var(--border); }
+
+/* ---- Rest timer bar (sits above the tab bar) ---- */
+.timer {
+  position: fixed; left: 8px; right: 8px; bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 8px);
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 12px;
+  background: var(--surface); border: 2px solid var(--accent); border-radius: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.25);
+}
+.t-label { color: var(--muted); font-size: 13px; }
+.t-time { font-size: 28px; font-weight: 700; font-variant-numeric: tabular-nums; flex: 1; }
+/* Single row (~68px) so it doesn't cover Log set. Rest presets live in Data settings. */
+.timer.done { background: var(--accent); color: var(--on-accent); animation: flash .5s 6; }
+.timer.done .t-label { color: inherit; }
+@keyframes flash { 50% { opacity: .35; } }
+@media (prefers-reduced-motion: reduce) { .timer.done { animation: none; } }
+
+/* ---- Toast ---- */
+#toast {
+  position: fixed; left: 16px; right: 16px; top: calc(env(safe-area-inset-top) + 12px); /* top, so it never covers the rest timer */
+  display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px;
+  background: var(--text); color: var(--bg); border-radius: 12px; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 10;
+}
+#toast.show { opacity: 1; pointer-events: auto; }
+#toast .undo { min-height: 44px; padding: 0 8px; background: none; border: 0; color: var(--accent); font-weight: 700; filter: brightness(1.2); }

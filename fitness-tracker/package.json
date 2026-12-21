@@ -1,0 +1,14 @@
+{
+  "name": "fitness-tracker",
+  "private": true,
+  "type": "module",
+  "description": "Personal fitness tracker PWA. Vanilla JS, no build step. This file only lets Node run the tests.",
+  "scripts": {
+    "test": "node --test",
+    "test:e2e": "node tests/e2e/run-all.mjs"
+  },
+  "devDependencies": {
+    "jsdom": "^31.3.0",
+    "playwright-core": "^1.66.1"
+  }
+}
