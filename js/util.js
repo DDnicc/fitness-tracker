@@ -101,49 +101,6 @@ export function dateBar(iso, onChange) {
   );
 }
 
-// ---- Calendar: collapsed month grid with a dot on days that have records ----
-const DOW = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-
-/** `hasRecord(iso)` flags a dot; `onPick(iso)` fires when a day is tapped. Starts
- *  collapsed, showing the month of `selectedIso`. */
-export function calendar(selectedIso, hasRecord, onPick) {
-  let month = selectedIso.slice(0, 7); // 'YYYY-MM' currently displayed
-  const label = h('span', { class: 'cal-label' });
-  const grid = h('div', { class: 'cal-grid' });
-
-  function paint() {
-    const [y, m] = month.split('-').map(Number);
-    const first = new Date(y, m - 1, 1);
-    label.textContent = first.toLocaleDateString('en-AU', { month: 'long', year: 'numeric' });
-    const lastDay = new Date(y, m, 0).getDate();
-    const cells = [...Array(first.getDay()).fill(null), ...Array.from({ length: lastDay }, (_, i) => i + 1)];
-    grid.replaceChildren(...cells.map((d) => {
-      if (d == null) return h('span', { class: 'cal-day blank' });
-      const iso = `${y}-${z(m)}-${z(d)}`;
-      return h('button', { class: `cal-day${iso === selectedIso ? ' sel' : ''}`, onclick: () => onPick(iso) },
-        String(d), hasRecord(iso) ? h('span', { class: 'cal-dot' }) : null);
-    }));
-  }
-
-  function shift(n) {
-    const [y, m] = month.split('-').map(Number);
-    const d = new Date(y, m - 1 + n, 1);
-    month = `${d.getFullYear()}-${z(d.getMonth() + 1)}`;
-    paint();
-  }
-
-  paint();
-  return h('details', { class: 'cal' },
-    h('summary', { class: 'cal-toggle' }, '📅 Calendar'),
-    h('div', { class: 'cal-body' },
-      h('div', { class: 'row between cal-nav' },
-        h('button', { class: 'btn icon', 'aria-label': 'Previous month', onclick: () => shift(-1) }, '‹'),
-        label,
-        h('button', { class: 'btn icon', 'aria-label': 'Next month', onclick: () => shift(1) }, '›')),
-      h('div', { class: 'cal-dow' }, DOW.map((d) => h('span', {}, d))),
-      grid));
-}
-
 // ---- Toast with optional Undo ----
 let toastTimer;
 export function toast(msg, undoFn, ms = 5000) {

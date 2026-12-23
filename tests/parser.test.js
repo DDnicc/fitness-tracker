@@ -11,7 +11,7 @@ import {
 } from '../js/import/parser.js';
 
 const TODAY = '2026-12-21';
-const EMPTY = { diet: [], weight: [], sets: [], sessions: [] };
+const EMPTY = { diet: [], weight: [], sets: [] };
 const sample = fs.readFileSync(new URL('./fixtures/apple-notes-sample.txt', import.meta.url), 'utf8');
 const parse = (text, opts = {}) => {
   const out = parseNotes(text, { year: 2026, today: TODAY, ...opts });
@@ -170,7 +170,7 @@ test('workouts mode: a line that is not a set or exercise is "not understood"', 
 
 test('importing the same text twice: every row is a duplicate on the second go', () => {
   const first = parse(sample);
-  const current = { diet: [], weight: [], sets: [], sessions: [] };
+  const current = { diet: [], weight: [], sets: [] };
   first.rows.filter(isIncluded).forEach((r) => current[r.type].push(toRecord(r)));
   const second = parse(sample, { current });
   const included = second.rows.filter(isIncluded);

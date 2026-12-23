@@ -4,7 +4,7 @@
 // The form is built once and updated in place (not re-rendered), so the keyboard
 // and focus are never lost while you tap between fields.
 
-import { h, todayISO, dateBar, calendar, num, fmtNum, fmtDate, toast, onNewDay } from './util.js';
+import { h, todayISO, dateBar, num, fmtNum, fmtDate, toast, onNewDay } from './util.js';
 import * as store from './storage.js';
 import * as timer from './timer.js';
 import { norm } from './records.js';
@@ -15,13 +15,8 @@ const WEIGHT_STEP = 2.5;
 const state = {
   date: todayISO(), exercise: '', weight: '', reps: '', warmup: false,
   effort: '', note: '', showNote: false, editingId: null,
+  view: 'log', // 'log' | 'history'
 };
-
-// Sets are optional: the main record of "I worked out today" is this session
-// marker (date + optional note), one per day, like a weigh-in. Draft kept
-// separately from `state` since it's unrelated to the set form.
-const sessionDraft = { note: '', showNote: false };
-const sessionFor = (date) => store.getAll('sessions').find((r) => r.date === date);
 
 // Exercise names match exactly after tidying: norm() lowercases, trims and collapses spaces.
 const tidy = (s) => s.trim().replace(/\s+/g, ' ');
@@ -126,10 +121,11 @@ export function init(root) {
     h('div', { class: 'row' }, el.logBtn, el.againBtn, el.cancelBtn, el.delBtn));
 
   el.dateSlot = h('div');
-  el.calSlot = h('div');
-  el.sessionWrap = h('div');
+  el.views = ['log', 'history'].map((v) => h('button', { onclick: () => setView(v) },
+    v === 'log' ? 'Log' : 'History'));
+  el.logView = h('div', {}, el.dateSlot, el.form, el.today);
   el.history = h('div');
-  root.replaceChildren(el.dateSlot, el.calSlot, el.sessionWrap, el.form, el.today, el.history);
+  root.replaceChildren(h('div', { class: 'seg view-switch' }, el.views), el.logView, el.history);
   renderDate();
   refresh();
 
@@ -153,50 +149,69 @@ export function refresh() {
   renderChips();
   renderLast();
   renderToday();
-  renderSession();
-  renderCalendar();
-  renderHistory();
   syncFields();
+  renderView();
 }
 
-function renderCalendar() {
-  const hasRecord = (iso) => allSets().some((r) => r.date === iso) || store.getAll('sessions').some((r) => r.date === iso);
-  el.calSlot.replaceChildren(calendar(state.date, hasRecord, onDate));
+// ---- Log | History switch ----
+function setView(v) {
+  state.view = v;
+  renderView();
+  window.scrollTo(0, 0);
 }
 
-function renderSession() {
-  const s = sessionFor(state.date);
-  if (s) {
-    el.sessionWrap.replaceChildren(h('section', { class: 'card' },
-      h('div', { class: 'row between' },
-        h('div', {}, h('strong', {}, 'Workout logged'),
-          s.note ? h('span', { class: 'muted small block' }, s.note) : null),
-        h('button', { class: 'btn danger', onclick: () => deleteSession(s.id) }, 'Delete'))));
+function renderView() {
+  el.views.forEach((b, i) => {
+    const on = state.view === (i === 0 ? 'log' : 'history');
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+  });
+  el.logView.hidden = state.view !== 'log';
+  el.history.hidden = state.view !== 'history';
+  if (state.view === 'history') renderHistory();
+}
+
+/** One exercise's sets on one line: "W 47.5×10 · 42.5×8 · 45×8 ×2" (repeats collapsed). */
+export function setsLine(sets) {
+  const parts = [];
+  sets.forEach((s) => {
+    const text = `${s.warmup ? 'W ' : ''}${fmtNum(s.weight_kg)}×${fmtNum(s.reps)}`;
+    const prev = parts[parts.length - 1];
+    if (prev && prev.text === text) prev.n += 1;
+    else parts.push({ text, n: 1 });
+  });
+  return parts.map((p) => (p.n > 1 ? `${p.text} ×${p.n}` : p.text)).join(' · ');
+}
+
+/** Workout days, newest first; exercises in the order first logged that day. */
+function renderHistory() {
+  const byDate = new Map();
+  allSets().forEach((r) => {
+    if (!byDate.has(r.date)) byDate.set(r.date, []);
+    byDate.get(r.date).push(r);
+  });
+  const dates = [...byDate.keys()].sort().reverse();
+  if (!dates.length) {
+    el.history.replaceChildren(h('p', { class: 'muted' }, 'No workouts yet. Log a set and it shows up here.'));
     return;
   }
-  el.sessionWrap.replaceChildren(h('section', { class: 'card' },
-    h('p', { class: 'muted small' }, 'No sets needed — this just marks the day as a workout day.'),
-    h('div', { class: 'row' },
-      h('button', { class: 'btn wide', onclick: logSession }, 'Log workout'),
-      !sessionDraft.showNote && h('button', { class: 'link', onclick: () => { sessionDraft.showNote = true; renderSession(); } }, '+ note')),
-    sessionDraft.showNote && h('input', { type: 'text', class: 'wide', placeholder: 'Note', value: sessionDraft.note,
-      oninput: (e) => { sessionDraft.note = e.target.value; } })));
-}
-
-function logSession() {
-  store.add('sessions', { date: state.date, note: sessionDraft.note.trim() });
-  sessionDraft.note = '';
-  sessionDraft.showNote = false;
-  renderSession();
-  toast('Workout logged');
-}
-
-function deleteSession(id) {
-  const removed = store.remove('sessions', id);
-  renderSession();
-  if (removed) toast('Workout day removed', () => {
-    const all = store.getAll('sessions'); all.push(removed); store.replaceAll('sessions', all); renderSession();
-  });
+  el.history.replaceChildren(...dates.map((date) => {
+    const groups = [];
+    byDate.get(date).forEach((r) => {
+      let g = groups.find((x) => norm(x.name) === norm(r.exercise));
+      if (!g) { g = { name: r.exercise, sets: [] }; groups.push(g); }
+      g.sets.push(r);
+    });
+    const n = byDate.get(date).length;
+    return h('button', { class: 'card day', onclick: () => { onDate(date); renderDate(); setView('log'); } },
+      h('div', { class: 'row' },
+        h('strong', { class: 'grow' }, fmtDate(date)),
+        h('span', { class: 'muted small' },
+          `${groups.length} exercise${groups.length === 1 ? '' : 's'} · ${n} set${n === 1 ? '' : 's'}`)),
+      ...groups.map((g) => h('div', {},
+        h('div', {}, g.name),
+        h('div', { class: 'muted small' }, setsLine(g.sets.sort(bySetNo))))));
+  }));
 }
 
 function onDate(d) {
@@ -275,42 +290,6 @@ function renderToday() {
             `${s.warmup ? 'Warm-up · ' : ''}${fmtNum(s.weight_kg)} kg × ${fmtNum(s.reps)}`,
             (s.effort || s.note)
               ? h('span', { class: 'muted small block' }, [s.effort, s.note].filter(Boolean).join(' · ')) : null))))))));
-}
-
-/** Last 7 days with sets or a session marker, newest first, grouped by day (excludes
- *  the selected day, which is already shown in renderToday above). */
-function renderHistory() {
-  const sets = allSets();
-  const sessions = store.getAll('sessions');
-  const dates = new Set();
-  sets.forEach((r) => { if (r.date !== state.date) dates.add(r.date); });
-  sessions.forEach((r) => { if (r.date !== state.date) dates.add(r.date); });
-  const recent = [...dates].sort((a, b) => b.localeCompare(a)).slice(0, 7);
-  if (!recent.length) { el.history.replaceChildren(); return; }
-
-  el.history.replaceChildren(h('section', { class: 'card' },
-    h('h2', {}, 'History (last 7 days)'),
-    recent.map((date) => {
-      const daySets = sets.filter((r) => r.date === date);
-      const session = sessions.find((r) => r.date === date);
-      const groups = [];
-      daySets.forEach((r) => {
-        let g = groups.find((x) => norm(x.name) === norm(r.exercise));
-        if (!g) { g = { name: r.exercise, sets: [] }; groups.push(g); }
-        g.sets.push(r);
-      });
-      return h('div', { class: 'hist-day' },
-        h('div', { class: 'row between' },
-          h('strong', {}, fmtDate(date)),
-          !groups.length && h('span', { class: 'muted small' }, 'Workout logged')),
-        session && session.note ? h('div', { class: 'muted small' }, session.note) : null,
-        groups.map((g) => h('div', {},
-          h('div', { class: 'muted small' }, g.name),
-          h('ul', { class: 'list' }, g.sets.sort(bySetNo).map((s) => h('li', {},
-            h('button', { class: 'item', onclick: () => startEdit(s) },
-              h('span', { class: 'tag' }, s.set_no),
-              h('span', { class: 'grow' }, `${s.warmup ? 'Warm-up · ' : ''}${fmtNum(s.weight_kg)} kg × ${fmtNum(s.reps)}`))))))));
-    })));
 }
 
 // ---- Actions ----

@@ -11,7 +11,7 @@ page.on('pageerror', (e) => errors.push(e.message));
 const ls = (k) => page.evaluate((k) => JSON.parse(localStorage.getItem('ft.v1.' + k) || '[]'), k);
 const footer = () => page.textContent('.imp-footer button');
 const row = (n) => page.locator('.imp-row', { hasText: `Line ${n}:` });
-const openImport = async () => { await page.click('#tab-data'); await page.click('text=Import notes'); };
+const openImport = async () => { await page.click('#tab-data'); await page.click('button:text-is("Paste notes")'); };
 const previewText = async (t) => { await page.fill('textarea.paste', t); await page.click('button:text-is("Preview"), button:text-is("Preview again")'); await page.waitForSelector('.imp-preview'); };
 
 await page.goto(server.url);
@@ -66,10 +66,10 @@ ok((await row(1).locator('.badge').textContent()) === 'Ready', '7: line 1 (lunch
 await page.click('button:text-is("‹ Back")');
 await page.evaluate(() => localStorage.setItem('ft.v1.diet', JSON.stringify([{ id: 'x', date: '2026-11-20', meal: 'Lunch',
   description: "full lunch at a friend's place", kcal: null, protein_g: null, carbs_g: null, fat_g: null, note: '' }])));
-await page.click('text=Import notes');
+await page.click('button:text-is("Paste notes")');
 ok((await row(1).locator('.badge').textContent()) === 'Already imported', '7: after the lunch is added elsewhere, reopening shows it as Already imported');
 await page.evaluate(() => localStorage.setItem('ft.v1.diet', '[]'));
-await page.click('button:text-is("‹ Back")'); await page.click('text=Import notes');
+await page.click('button:text-is("‹ Back")'); await page.click('button:text-is("Paste notes")');
 
 // ---------- 8: undo an import ----------
 ok(await footer() === 'Import 45 rows', '8: 45 rows ready to import');
@@ -86,7 +86,7 @@ await page.evaluate(() => {
   localStorage.setItem('ft.v1.weight', JSON.stringify([{ id: 'p', date: '2026-02-03', kg: 71 }]));
   localStorage.setItem('ft.v1.sets', JSON.stringify([{ id: 'keep', date: '2026-01-01', exercise: 'row', set_no: 1, weight_kg: 20, reps: 10, warmup: false, effort: '', note: '' }]));
 });
-await page.click('button:text-is("‹ Back")'); await page.click('text=Import notes');
+await page.click('button:text-is("‹ Back")'); await page.click('button:text-is("Paste notes")');
 page.once('dialog', (d) => d.accept());
 await page.click('.seg button:text-is("Weight")');
 await previewText('3/2 70.4\n4 Feb 70.9');

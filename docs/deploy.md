@@ -50,7 +50,7 @@ Anything you enter or import in a Safari tab won't show up in the installed app.
 2. Tap **Share** (the square with the arrow) → **Add to Home Screen** → check the name says "Fitness" → **Add**.
 3. Close Safari. Open **Fitness** from the home screen. It should open full screen, with no Safari address bar.
 4. **Check it works offline:** with the app opened once online, turn on Aeroplane Mode, close the app fully (swipe it away), and open it again. It should load as normal. Turn Aeroplane Mode off.
-5. **Bring in your notes:** Data → **Import notes** → paste from Apple Notes → Preview → fix or untick rows → Import.
+5. **Bring in your notes:** Data → **Paste notes** → paste from Apple Notes (or **Spreadsheet (CSV)** for a CSV file) → Preview → fix or untick rows → Import.
 6. Data → **Back up now** and save the file to Files (iCloud Drive is a good place).
 
 > **Deleting the home screen icon deletes all the app's data.** Back up first if you ever remove or reinstall it.

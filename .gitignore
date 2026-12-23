@@ -1,2 +1,12 @@
 node_modules/
+# Dev-only deps; a lockfile made behind a company npm mirror would publish its URLs
+package-lock.json
 tests/e2e/output/
+.DS_Store
+*.log
+# Personal exports and backups never go to GitHub
+backups/
+fitness-backup-*.json
+fitness-diet-*.csv
+fitness-weight-*.csv
+fitness-workouts-*.csv

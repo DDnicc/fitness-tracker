@@ -1,6 +1,6 @@
 # Fitness Tracker: build status and handover
 
-_Last updated: 21 Dec 2026. Resume from "Next steps" below._
+_Last updated: 23 Dec 2026. Resume from "Next steps" below._
 
 ## Objective
 
@@ -64,14 +64,16 @@ js/app.js               tabs, backup-due dot
 js/util.js              h() DOM builder, dates, num(), toast(msg, undo, ms), onNewDay()
 js/storage.js           the only localStorage access (add, addMany, update, remove, replaceAll, settings, meta)
 js/records.js           TYPES, CSV COLUMNS, norm(), fingerprint(), validRecord(), clean(), renumberSets()
-js/diet.js weight.js workouts.js timer.js   the tabs and the rest timer
+js/diet.js weight.js workouts.js timer.js   the tabs and the rest timer (Workouts has a Log | History switch)
 js/data-tab.js          backup, import card, CSV export, restore, timer settings
 js/backup.js            pure: toCSV, buildBackup, parseBackup, planMerge
 js/share.js             share sheet or download fallback
 js/import/parser.js     pure: parseNotes, reconcile, rowStatus, isIncluded, toRecord, plus line parsers
-js/import/import-ui.js  paste box, preview list, row editor, commit and Undo
+js/import/csv.js        pure: parseCSV, guessType, guessColumns, parseCSVImport (CSV -> the same preview rows)
+js/import/import-ui.js  notes paste box or CSV file + column matching, preview list, row editor, commit and Undo
 tests/backup.test.js    unit tests (node --test)
 tests/parser.test.js    unit tests incl. the real sample
+tests/csv.test.js       CSV import unit tests incl. round trip of the app's own CSV exports
 tests/fixtures/apple-notes-sample.txt   transcribed from the owner's Apple Notes screenshots, anonymised
 tests/e2e/              helpers.mjs, run-all.mjs, README.md, jsdom/ (3 scripts), browser/ (5 scripts)
 package.json            "type": "module", npm scripts, devDependencies jsdom + playwright-core (e2e only)
@@ -79,11 +81,25 @@ package.json            "type": "module", npm scripts, devDependencies jsdom + p
 
 ### Testing
 
-- **Unit tests (in the repo):** `node --test` from the project folder. **50/50 pass** (incl. `tests/sw.test.js`: every app file is in `ASSETS`, manifest and icon paths are relative and exist).
-- **End-to-end (in the repo, `tests/e2e/`):** `npm install` once, then `npm run test:e2e` (or `-- jsdom` / `-- browser`). 3 jsdom + 6 headless Chromium scripts, **9/9 pass** (21 Dec 2026; `browser/offline.mjs` added in Stage 4, served from `/fitness-tracker/`). Each browser script starts its own server on a free port; Chromium path via `CHROMIUM_PATH` or the usual Linux locations. Output goes to `tests/e2e/output/` (git-ignored). Details in `tests/e2e/README.md`.
+- **Unit tests (in the repo):** `node --test` from the project folder. **60/60 pass** (incl. `tests/sw.test.js`: every app file is in `ASSETS`, manifest and icon paths are relative and exist).
+- **End-to-end (in the repo, `tests/e2e/`):** `npm install` once, then `npm run test:e2e` (or `-- jsdom` / `-- browser`). 3 jsdom + 8 headless Chromium scripts, **11/11 pass** (23 Dec 2026; `browser/offline.mjs` added in Stage 4, served from `/fitness-tracker/`). Each browser script starts its own server on a free port; Chromium path via `CHROMIUM_PATH` or the usual Linux locations. Output goes to `tests/e2e/output/` (git-ignored). Details in `tests/e2e/README.md`.
 - Parser result on the real sample: 46 lines → 45 rows (41 Ready, 4 Check), 9 lines used as dates or exercise names. Nothing dropped.
 
 ## Next steps
+
+### ✅ Done 23 Dec 2026: Spreadsheet (CSV) import (step 1 of the agreed import plan)
+- Data tab "Import" card: **Paste notes** or **Spreadsheet (CSV)**. Same import screen, preview, editor, duplicates and Undo.
+- One type per file, guessed from headers (Workouts if exercise + reps, Diet if description/kcal, else Weight), changeable. Each column matched by name and reassignable or ignored; one column per field. Set numbers come from row order (set columns ignored).
+- Values: dates via the notes date reader (D/M), "60 kg", "62,5", "1,200" kcal, lb converted, yes/no/W warm-up, effort and meal words; anything unknown goes to the note with a reason, bad numbers/dates leave the row "Needs fixing". Strips the export's formula-guard apostrophe, so the app's own CSVs round-trip exactly. .xlsx/.numbers files get an "export as CSV" message.
+- Known limit: "warm up" written in a Notes column stays a note (not the warm-up flag).
+- Remaining agreed steps, one at a time: 2) paste from a spreadsheet (tab-separated) into the paste box, 3) Apple Health weight via an iOS Shortcut (not decided), 4) app presets (Strong, Hevy, MyFitnessPal) only if she uses them. `sw.js` VERSION v4.
+
+### ✅ Fixed 23 Dec 2026: iPhone zoomed in on quick taps (top-left ‹ Previous day)
+- Cause: iOS double-tap zoom. Fix: `touch-action: manipulation` on `html` (pinch zoom still works). Check added to `browser/layout.mjs`. `sw.js` VERSION v3. Needs confirming on the iPhone.
+
+### ✅ Done 23 Dec 2026: Workouts history view
+- Log | History switch at the top of the Workouts tab (tab bar stays at 4). History lists workout days newest first, one card per day ("2 exercises · 8 sets"), one line per exercise: `W 47.5×10 · 42.5×8 · 45×8 ×2` (identical consecutive sets collapsed). Tapping a day opens it in Log on that date for editing. Effort and notes are not shown in History.
+- New e2e `browser/workout-history.mjs`. `core-logging.mjs` no longer hardcodes a date; `offline.mjs` reads VERSION from sw.js. `sw.js` VERSION bumped to v2. Switch gap is 8px so Log set still clears the timer on iPhone 13 (2px clearance, tight).
 
 ### ✅ Done 21 Dec 2026: e2e tests moved into the repo
 Portable, renamed, split into `jsdom/` and `browser/`, shared `helpers.mjs`, `npm run test:e2e`. `node --test` still runs install-free (46/46) and doesn't pick up the e2e scripts.

@@ -1,4 +1,4 @@
-// Data tab: backup (JSON), Apple Notes import, CSV export, restore (Merge / Replace),
+// Data tab: backup (JSON), import (Apple Notes or CSV), CSV export, restore (Merge / Replace),
 // rest timer settings.
 
 import { h, todayISO, toISO, fmtDate, fmtShort, toast } from './util.js';
@@ -13,7 +13,7 @@ const STALE_DAYS = 7; // iOS may clear web app data after about 7 days unused
 
 let root;
 let restore = null; // open restore preview: { error } or { backup, invalid, fileName }
-let importing = false; // showing the import screen instead of the Data cards
+let importing = false; // false, or the import screen's source ('notes' | 'csv') shown instead of the Data cards
 
 export function init(el) { root = el; render(); }
 export const refresh = () => render();
@@ -22,7 +22,7 @@ const current = () => Object.fromEntries(TYPES.map((t) => [t, store.getAll(t)]))
 const countsOf = (data) => Object.fromEntries(TYPES.map((t) => [t, data[t].length]));
 const total = (c) => TYPES.reduce((s, t) => s + c[t], 0);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const countText = (c) => `${plural(c.diet, 'meal')} · ${plural(c.weight, 'weigh-in')} · ${plural(c.sets, 'workout set')} · ${plural(c.sessions, 'workout day')}`;
+const countText = (c) => `${plural(c.diet, 'meal')} · ${plural(c.weight, 'weigh-in')} · ${plural(c.sets, 'workout set')}`;
 
 function daysSince(iso) {
   const [y, m, d] = iso.split('-').map(Number);
@@ -39,19 +39,22 @@ export function backupStale() {
 
 function render() {
   if (importing) {
-    importUI.open(root, () => { importing = false; render(); window.scrollTo({ top: 0 }); });
+    importUI.open(root, () => { importing = false; render(); window.scrollTo({ top: 0 }); }, importing);
     return;
   }
   const data = current();
-  root.replaceChildren(backupCard(data), importCard(), exportCard(), restoreCard(data), dangerCard(data), timerCard());
+  root.replaceChildren(backupCard(data), importCard(), exportCard(), restoreCard(data), timerCard());
   window.dispatchEvent(new Event('ft:backup-status')); // app.js updates the tab-bar dot
 }
 
 function importCard() {
+  const go = (source) => () => { importing = source; render(); window.scrollTo({ top: 0 }); };
   return h('section', { class: 'card' },
-    h('h2', {}, 'Import from Apple Notes'),
-    h('p', { class: 'muted small' }, 'Paste note text and check every row before anything is saved.'),
-    h('button', { class: 'btn wide', onclick: () => { importing = true; render(); window.scrollTo({ top: 0 }); } }, 'Import notes'));
+    h('h2', {}, 'Import'),
+    h('p', { class: 'muted small' }, 'From Apple Notes or a spreadsheet. You check every row before anything is saved.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn grow', onclick: go('notes') }, 'Paste notes'),
+      h('button', { class: 'btn grow', onclick: go('csv') }, 'Spreadsheet (CSV)')));
 }
 
 // ---------------------------------------------------------------- Backup
@@ -183,31 +186,6 @@ function doReplace(backup, cur, inc) {
   restore = null;
   render();
   toast('Backup restored');
-}
-
-// ---------------------------------------------------------------- Danger zone
-
-function dangerCard(data) {
-  const n = total(countsOf(data));
-  return h('section', { class: 'card' },
-    h('h2', {}, 'Danger zone'),
-    h('p', { class: 'muted small' },
-      'If an import or restore went wrong, clear everything on this phone and start again.'),
-    n > 0 && h('button', { class: 'btn wide', onclick: backupNow }, 'Back up this phone first'),
-    h('button', { class: 'btn danger wide', onclick: () => clearAll(data) }, 'Clear all records'));
-}
-
-function clearAll(data) {
-  const counts = countsOf(data);
-  if (!total(counts)) { toast('Nothing to clear'); return; }
-  const ok = confirm(`Delete this phone’s ${countText(counts)}?\n\nTap Undo right after if you change your mind.`);
-  if (!ok) return;
-  TYPES.forEach((t) => store.replaceAll(t, []));
-  render();
-  toast('All records cleared', () => {
-    TYPES.forEach((t) => store.replaceAll(t, data[t]));
-    render();
-  });
 }
 
 // ---------------------------------------------------------------- Settings
