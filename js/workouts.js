@@ -16,7 +16,11 @@ const state = {
   date: todayISO(), exercise: '', weight: '', reps: '', warmup: false,
   effort: '', note: '', showNote: false, editingId: null,
   view: 'log', // 'log' | 'history'
+  manageExercises: false,
 };
+
+// Exercises expanded (showing every set) in today's log; collapsed by default to one summary line.
+const expandedToday = new Set();
 
 // Sets are optional: the main record of "I worked out today" is this session
 // marker (date + optional note), one per day, like a weigh-in. Draft kept
@@ -52,16 +56,18 @@ function exerciseNames() {
   return out;
 }
 
-// ---- Pre-fill: set N copies last session's set N (incl. its warm-up flag).
-// Once past the end of last session (or with no history), repeat today's latest set.
-function prefill() {
+// ---- Pre-fill: set N copies a source session's set N (incl. its warm-up flag).
+// Once past the end of the source session (or with no history), repeat today's latest set.
+// Defaults to the last earlier session; pass `sourceSets` to copy a specific one instead
+// (used to copy an exercise from the History page).
+function prefill(sourceSets) {
   const today = setsFor(state.date, state.exercise);
-  const last = lastSession(state.exercise);
-  const fromLast = last && last.sets[today.length];
-  const src = fromLast || today[today.length - 1] || null;
+  const source = sourceSets || lastSession(state.exercise)?.sets;
+  const fromSource = source && source[today.length];
+  const src = fromSource || today[today.length - 1] || null;
   state.weight = src ? fmtNum(src.weight_kg) : '';
   state.reps = src ? fmtNum(src.reps) : '';
-  state.warmup = !!(fromLast && fromLast.warmup);
+  state.warmup = !!(fromSource && fromSource.warmup);
   state.effort = '';
   state.note = '';
   state.showNote = false;
@@ -81,6 +87,8 @@ export function init(root) {
       if (v !== state.exercise) selectExercise(v);
     } });
   el.chips = h('div', { class: 'chips' });
+  el.manageBtn = h('button', { class: 'link', onclick: () => { state.manageExercises = !state.manageExercises; renderChips(); } });
+  el.manageList = h('ul', { class: 'list' });
   el.last = h('div', { class: 'last' });
   el.weight = h('input', { type: 'text', inputmode: 'decimal', 'aria-label': 'Weight in kg',
     oninput: (e) => { state.weight = e.target.value; } });
@@ -116,7 +124,7 @@ export function init(root) {
 
   el.form = h('section', { class: 'card' },
     el.formTitle,
-    el.exInput, el.exList, el.chips,
+    el.exInput, el.exList, el.chips, el.manageBtn, el.manageList,
     el.last,
     h('div', { class: 'grid2' },
       stepper('kg', el.weight, step('weight', el.weight, WEIGHT_STEP)),
@@ -128,11 +136,12 @@ export function init(root) {
 
   el.dateSlot = h('div');
   el.calSlot = h('div');
+  el.historyList = h('div');
   el.sessionWrap = h('div');
   el.views = ['log', 'history'].map((v) => h('button', { onclick: () => setView(v) },
     v === 'log' ? 'Log' : 'History'));
-  el.logView = h('div', {}, el.dateSlot, el.calSlot, el.sessionWrap, el.form, el.today);
-  el.history = h('div');
+  el.logView = h('div', {}, el.dateSlot, el.sessionWrap, el.form, el.today);
+  el.history = h('div', {}, el.calSlot, el.historyList);
   root.replaceChildren(h('div', { class: 'seg view-switch' }, el.views), el.logView, el.history);
   renderDate();
   refresh();
@@ -158,7 +167,6 @@ export function refresh() {
   renderLast();
   renderToday();
   renderSession();
-  renderCalendar();
   syncFields();
   renderView();
 }
@@ -181,9 +189,10 @@ function renderView() {
   if (state.view === 'history') renderHistory();
 }
 
+/** Quick-reference calendar shown in History: tapping a day jumps to it in Log, same as tapping its card. */
 function renderCalendar() {
   const hasRecord = (iso) => allSets().some((r) => r.date === iso) || store.getAll('sessions').some((r) => r.date === iso);
-  el.calSlot.replaceChildren(calendar(state.date, hasRecord, onDate));
+  el.calSlot.replaceChildren(calendar(state.date, hasRecord, (iso) => { onDate(iso); renderDate(); setView('log'); }));
 }
 
 function renderSession() {
@@ -236,6 +245,19 @@ function selectExercise(name) {
   refresh();
 }
 
+/** From History: log this exercise again today, pre-filled from that day's sets. */
+function copyExerciseToToday(name, sets) {
+  state.date = todayISO();
+  state.exercise = tidy(name);
+  el.exInput.value = state.exercise;
+  state.editingId = null;
+  prefill(sets);
+  renderDate();
+  refresh();
+  setView('log');
+  el.form.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+
 /** Push `state` into the form controls. */
 function syncFields() {
   el.weight.value = state.weight;
@@ -262,8 +284,57 @@ function syncFields() {
 function renderChips() {
   const names = exerciseNames();
   el.exList.replaceChildren(...names.map((n) => h('option', { value: n })));
+
+  el.manageBtn.textContent = state.manageExercises ? 'Done' : 'Edit names';
+  el.manageBtn.hidden = !names.length;
+  el.chips.hidden = state.manageExercises;
+  el.manageList.hidden = !state.manageExercises;
+
+  if (state.manageExercises) {
+    el.manageList.replaceChildren(...names.map((n) => h('li', {},
+      h('div', { class: 'item between' },
+        h('span', { class: 'grow' }, n),
+        h('div', { class: 'row tight' },
+          h('button', { class: 'btn', onclick: () => renameExercise(n) }, 'Rename'),
+          h('button', { class: 'btn danger', onclick: () => deleteExercise(n) }, 'Delete'))))));
+    return;
+  }
   el.chips.replaceChildren(...names.slice(0, 6).map((n) =>
     h('button', { class: norm(n) === norm(state.exercise) ? 'chip on' : 'chip', onclick: () => selectExercise(n) }, n)));
+}
+
+/** Rename an exercise on every set that has it. */
+function renameExercise(name) {
+  const next = prompt('Rename exercise', name);
+  if (next == null) return; // cancelled
+  const tidied = tidy(next);
+  if (!tidied) { toast("Name can't be empty"); return; }
+  if (tidied === name) return;
+  const all = allSets();
+  let count = 0;
+  all.forEach((r) => { if (norm(r.exercise) === norm(name)) { r.exercise = tidied; count++; } });
+  store.replaceAll('sets', all);
+  if (norm(state.exercise) === norm(name)) { state.exercise = tidied; el.exInput.value = tidied; }
+  refresh();
+  toast(`Renamed ${count} set${count === 1 ? '' : 's'} to "${tidied}"`);
+}
+
+/** Delete an exercise and every set logged under it. */
+function deleteExercise(name) {
+  const all = allSets();
+  const matching = all.filter((r) => norm(r.exercise) === norm(name));
+  if (!matching.length) return;
+  const ok = confirm(`Delete "${name}" and its ${matching.length} logged set${matching.length === 1 ? '' : 's'}?\n\nTap Undo right after if you change your mind.`);
+  if (!ok) return;
+  store.replaceAll('sets', all.filter((r) => norm(r.exercise) !== norm(name)));
+  if (matching.some((r) => r.id === state.editingId)) state.editingId = null;
+  if (norm(state.exercise) === norm(name)) { state.exercise = ''; el.exInput.value = ''; }
+  prefill();
+  refresh();
+  toast(`"${name}" deleted`, () => {
+    store.replaceAll('sets', [...allSets(), ...matching]);
+    refresh();
+  });
 }
 
 function renderLast() {
@@ -287,16 +358,26 @@ function renderToday() {
     if (!g) { g = { name: r.exercise, sets: [] }; groups.push(g); }
     g.sets.push(r);
   });
-  el.today.replaceChildren(...groups.map((g) =>
-    h('section', { class: 'card' },
-      h('h2', {}, g.name),
-      h('ul', { class: 'list' }, g.sets.sort(bySetNo).map((s) =>
+  el.today.replaceChildren(...groups.map((g) => {
+    const sets = g.sets.sort(bySetNo);
+    const key = norm(g.name);
+    const expanded = expandedToday.has(key);
+    return h('section', { class: 'card' },
+      h('div', { class: 'row between' },
+        h('h2', { class: 'grow' }, g.name),
+        h('button', { class: 'link', 'aria-expanded': String(expanded), onclick: () => {
+          if (expanded) expandedToday.delete(key); else expandedToday.add(key);
+          renderToday();
+        } }, expanded ? 'Hide' : 'Show')),
+      !expanded ? h('div', { class: 'muted small' }, setsLine(sets)) : null,
+      expanded ? h('ul', { class: 'list' }, sets.map((s) =>
         h('li', {}, h('button', { class: 'item', onclick: () => startEdit(s) },
           h('span', { class: 'tag' }, s.set_no),
           h('span', { class: 'grow' },
             `${s.warmup ? 'Warm-up · ' : ''}${fmtNum(s.weight_kg)} kg × ${fmtNum(s.reps)}`,
             (s.effort || s.note)
-              ? h('span', { class: 'muted small block' }, [s.effort, s.note].filter(Boolean).join(' · ')) : null))))))));
+              ? h('span', { class: 'muted small block' }, [s.effort, s.note].filter(Boolean).join(' · ')) : null))))) : null);
+  }));
 }
 
 /** One exercise's sets on one line: "47.5×10 · 42.5×8 · 45×8 ×2" (identical
@@ -314,8 +395,10 @@ export function setsLine(sets) {
 
 /** Every workout day, newest first: one card per day, one line per exercise.
  *  A day with only a session marker (no sets) shows as "Workout logged". Tapping
- *  a day opens it in Log view on that date for editing. */
+ *  the day header opens it in Log view on that date for editing; tapping an
+ *  exercise within the day copies it into today's Log instead. */
 function renderHistory() {
+  renderCalendar();
   const sets = allSets();
   const sessions = store.getAll('sessions');
   const byDate = new Map();
@@ -326,10 +409,10 @@ function renderHistory() {
   const dates = new Set([...byDate.keys(), ...sessions.map((r) => r.date)]);
   const sorted = [...dates].sort().reverse();
   if (!sorted.length) {
-    el.history.replaceChildren(h('p', { class: 'muted' }, 'No workouts yet. Log a set or a workout day and it shows up here.'));
+    el.historyList.replaceChildren(h('p', { class: 'muted' }, 'No workouts yet. Log a set or a workout day and it shows up here.'));
     return;
   }
-  el.history.replaceChildren(...sorted.map((date) => {
+  el.historyList.replaceChildren(...sorted.map((date) => {
     const daySets = byDate.get(date) || [];
     const session = sessions.find((r) => r.date === date);
     const groups = [];
@@ -338,16 +421,22 @@ function renderHistory() {
       if (!g) { g = { name: r.exercise, sets: [] }; groups.push(g); }
       g.sets.push(r);
     });
-    return h('button', { class: 'card day', onclick: () => { onDate(date); renderDate(); setView('log'); } },
-      h('div', { class: 'row' },
+    return h('section', { class: 'card day' },
+      h('button', { class: 'item', onclick: () => { onDate(date); renderDate(); setView('log'); } },
         h('strong', { class: 'grow' }, fmtDate(date)),
         h('span', { class: 'muted small' }, groups.length
           ? `${groups.length} exercise${groups.length === 1 ? '' : 's'} · ${daySets.length} set${daySets.length === 1 ? '' : 's'}`
           : 'Workout logged')),
       session && session.note ? h('div', { class: 'muted small' }, session.note) : null,
-      ...groups.map((g) => h('div', {},
-        h('div', {}, g.name),
-        h('div', { class: 'muted small' }, setsLine(g.sets.sort(bySetNo))))));
+      groups.length ? h('ul', { class: 'list' }, groups.map((g) => {
+        const groupSets = g.sets.sort(bySetNo);
+        return h('li', {},
+          h('button', { class: 'item', 'aria-label': `Copy ${g.name} to today's log`,
+            onclick: () => copyExerciseToToday(g.name, groupSets) },
+            h('span', { class: 'grow' }, g.name,
+              h('span', { class: 'muted small block' }, setsLine(groupSets))),
+            h('span', { class: 'muted small', 'aria-hidden': true }, 'Copy')));
+      })) : null);
   }));
 }
 
