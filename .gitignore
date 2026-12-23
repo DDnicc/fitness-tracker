@@ -1,6 +1,4 @@
 node_modules/
-# Dev-only deps; a lockfile made behind a company npm mirror would publish its URLs
-package-lock.json
 tests/e2e/output/
 .DS_Store
 *.log

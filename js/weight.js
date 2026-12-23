@@ -1,6 +1,6 @@
 // Weight tab: one weigh-in per day (kg), trend line, change over 7 and 30 days.
 
-import { h, todayISO, addDays, dateBar, num, fmtNum, fmtDate, fmtShort, toast, onNewDay } from './util.js';
+import { h, todayISO, addDays, dateBar, calendar, num, fmtNum, fmtDate, fmtShort, toast, onNewDay } from './util.js';
 import * as store from './storage.js';
 
 const state = { date: todayISO(), kg: null, editingId: null }; // kg null = prefill from latest
@@ -27,8 +27,10 @@ function render() {
     const latest = all[all.length - 1];
     state.kg = fmtNum((same || latest || {}).kg);
   }
+  const onDate = (d) => { state.date = d; state.kg = null; render(); };
   root.replaceChildren(
-    dateBar(state.date, (d) => { state.date = d; state.kg = null; render(); }),
+    dateBar(state.date, onDate),
+    calendar(state.date, (iso) => all.some((r) => r.date === iso), onDate),
     formCard(all),
     changesCard(all),
     trendCard(all),

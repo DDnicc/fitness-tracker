@@ -22,7 +22,7 @@ const current = () => Object.fromEntries(TYPES.map((t) => [t, store.getAll(t)]))
 const countsOf = (data) => Object.fromEntries(TYPES.map((t) => [t, data[t].length]));
 const total = (c) => TYPES.reduce((s, t) => s + c[t], 0);
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
-const countText = (c) => `${plural(c.diet, 'meal')} · ${plural(c.weight, 'weigh-in')} · ${plural(c.sets, 'workout set')}`;
+const countText = (c) => `${plural(c.diet, 'meal')} · ${plural(c.weight, 'weigh-in')} · ${plural(c.sets, 'workout set')} · ${plural(c.sessions, 'workout day')}`;
 
 function daysSince(iso) {
   const [y, m, d] = iso.split('-').map(Number);
@@ -43,7 +43,7 @@ function render() {
     return;
   }
   const data = current();
-  root.replaceChildren(backupCard(data), importCard(), exportCard(), restoreCard(data), timerCard());
+  root.replaceChildren(backupCard(data), importCard(), exportCard(), restoreCard(data), dangerCard(data), timerCard());
   window.dispatchEvent(new Event('ft:backup-status')); // app.js updates the tab-bar dot
 }
 
@@ -186,6 +186,31 @@ function doReplace(backup, cur, inc) {
   restore = null;
   render();
   toast('Backup restored');
+}
+
+// ---------------------------------------------------------------- Danger zone
+
+function dangerCard(data) {
+  const n = total(countsOf(data));
+  return h('section', { class: 'card' },
+    h('h2', {}, 'Danger zone'),
+    h('p', { class: 'muted small' },
+      'If an import or restore went wrong, clear everything on this phone and start again.'),
+    n > 0 && h('button', { class: 'btn wide', onclick: backupNow }, 'Back up this phone first'),
+    h('button', { class: 'btn danger wide', onclick: () => clearAll(data) }, 'Clear all records'));
+}
+
+function clearAll(data) {
+  const counts = countsOf(data);
+  if (!total(counts)) { toast('Nothing to clear'); return; }
+  const ok = confirm(`Delete this phone’s ${countText(counts)}?\n\nTap Undo right after if you change your mind.`);
+  if (!ok) return;
+  TYPES.forEach((t) => store.replaceAll(t, []));
+  render();
+  toast('All records cleared', () => {
+    TYPES.forEach((t) => store.replaceAll(t, data[t]));
+    render();
+  });
 }
 
 // ---------------------------------------------------------------- Settings

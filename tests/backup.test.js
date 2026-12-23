@@ -13,6 +13,7 @@ const meal = (o) => ({ id: o.id || 'm' + Math.random(), date: '2026-12-18', meal
   kcal: null, protein_g: null, carbs_g: null, fat_g: null, note: '', ...o });
 const set = (o) => ({ id: o.id || 's' + Math.random(), date: '2026-12-18', exercise: 'assisted pull up', set_no: 1,
   weight_kg: 47.5, reps: 10, warmup: false, effort: '', note: '', ...o });
+const session = (o) => ({ id: o.id || 'sn' + Math.random(), date: '2026-12-18', note: '', ...o });
 
 // ------------------------------------------------------------ CSV
 
@@ -41,6 +42,11 @@ test('weight CSV: weight_kg column, oldest first', () => {
   assert.deepEqual(lines(csv), ['date,weight_kg', '2026-12-01,72', '2026-12-19,70.8']);
 });
 
+test('workout sessions CSV: date, note', () => {
+  const csv = toCSV('sessions', [session({ date: '2026-12-19', note: '' }), session({ date: '2026-12-18', note: 'leg day' })]);
+  assert.deepEqual(lines(csv), ['date,note', '2026-12-18,leg day', '2026-12-19,']);
+});
+
 test('workouts CSV: one row per set, TRUE/FALSE warm-up, sessions in order done, sets numbered', () => {
   const rows = [
     set({ date: '2026-12-18', exercise: 'chest press', set_no: 2, weight_kg: 17.5, reps: 7, effort: 'Difficult' }),
@@ -63,6 +69,7 @@ const sample = () => ({
   diet: [meal({ id: 'm1' })],
   weight: [{ id: 'w1', date: '2026-12-18', kg: 70.8 }],
   sets: [set({ id: 's1' }), set({ id: 's2', set_no: 2, weight_kg: 42.5, reps: 8 })],
+  sessions: [session({ id: 'sn1' })],
 });
 
 test('backup round trip keeps every record and setting', () => {
@@ -72,7 +79,7 @@ test('backup round trip keeps every record and setting', () => {
   assert.deepEqual(parsed.backup.data, data);
   assert.deepEqual(parsed.backup.settings, { timerAuto: false, restSeconds: 120 });
   assert.equal(parsed.backup.exportedAt, '2026-12-21T09:00:00.000Z');
-  assert.deepEqual(parsed.invalid, { diet: 0, weight: 0, sets: 0 });
+  assert.deepEqual(parsed.invalid, { diet: 0, weight: 0, sets: 0, sessions: 0 });
 });
 
 test('parseBackup rejects non-JSON, other apps and newer versions with a message', () => {
@@ -90,18 +97,20 @@ test('parseBackup counts damaged rows instead of silently dropping them', () => 
     sets: [set({ id: 'ok' }), set({ id: 'bad', reps: 'ten' })],
   } });
   const { backup, invalid } = parseBackup(text);
-  assert.deepEqual(invalid, { diet: 1, weight: 1, sets: 1 });
+  assert.deepEqual(invalid, { diet: 1, weight: 1, sets: 1, sessions: 0 });
   assert.equal(backup.data.diet.length, 1);
   assert.equal(backup.data.sets.length, 1);
 });
 
 // ------------------------------------------------------------ Merge
 
+const empty = () => ({ diet: [], weight: [], sets: [], sessions: [] });
+
 test('merging the same backup twice adds nothing', () => {
   const data = sample();
   const plan = planMerge(data, sample());
-  assert.deepEqual(plan.add, { diet: [], weight: [], sets: [] });
-  assert.deepEqual(plan.dupes, { diet: 1, weight: 1, sets: 2 });
+  assert.deepEqual(plan.add, { diet: [], weight: [], sets: [], sessions: [] });
+  assert.deepEqual(plan.dupes, { diet: 1, weight: 1, sets: 2, sessions: 1 });
 });
 
 test('merge adds only rows missing from the phone', () => {
@@ -113,39 +122,46 @@ test('merge adds only rows missing from the phone', () => {
 });
 
 test('merge: one weigh-in per day, the phone’s value wins', () => {
-  const phone = { diet: [], sets: [], weight: [{ id: 'p', date: '2026-12-18', kg: 71 }] };
-  const backup = { diet: [], sets: [], weight: [{ id: 'b', date: '2026-12-18', kg: 70.8 }, { id: 'c', date: '2026-12-17', kg: 71.2 }] };
+  const phone = { ...empty(), weight: [{ id: 'p', date: '2026-12-18', kg: 71 }] };
+  const backup = { ...empty(), weight: [{ id: 'b', date: '2026-12-18', kg: 70.8 }, { id: 'c', date: '2026-12-17', kg: 71.2 }] };
   const plan = planMerge(phone, backup);
   assert.deepEqual(plan.add.weight.map((r) => r.date), ['2026-12-17']);
   assert.deepEqual(plan.weightClashes.map((r) => r.kg), [70.8]);
 });
 
+test('merge: one session per day, the phone’s value wins (like weight)', () => {
+  const phone = { ...empty(), sessions: [session({ id: 'p', date: '2026-12-18', note: 'leg day' })] };
+  const backup = { ...empty(), sessions: [session({ id: 'b', date: '2026-12-18', note: 'different note' }), session({ id: 'c', date: '2026-12-17' })] };
+  const plan = planMerge(phone, backup);
+  assert.deepEqual(plan.add.sessions.map((r) => r.date), ['2026-12-17']);
+});
+
 test('merge: an id clash with a different row gets a fresh id', () => {
-  const phone = { diet: [meal({ id: 'same', description: 'eggs' })], weight: [], sets: [] };
-  const backup = { diet: [meal({ id: 'same', description: 'coffee' })], weight: [], sets: [] };
+  const phone = { ...empty(), diet: [meal({ id: 'same', description: 'eggs' })] };
+  const backup = { ...empty(), diet: [meal({ id: 'same', description: 'coffee' })] };
   const plan = planMerge(phone, backup);
   assert.equal(plan.add.diet.length, 1);
   assert.equal(plan.add.diet[0].id, undefined, 'id removed so storage assigns a new one');
 });
 
 test('merge: repeated entries in a backup (two identical coffees) are all restored onto an empty phone', () => {
-  const backup = { diet: [meal({ id: 'a' }), meal({ id: 'b' })], weight: [], sets: [] };
-  const plan = planMerge({ diet: [], weight: [], sets: [] }, backup);
+  const backup = { ...empty(), diet: [meal({ id: 'a' }), meal({ id: 'b' })] };
+  const plan = planMerge(empty(), backup);
   assert.equal(plan.add.diet.length, 2);
   assert.equal(plan.dupes.diet, 0);
 });
 
 test('merge: matching is one-for-one (phone has 1 coffee, backup has 2 -> adds 1)', () => {
-  const phone = { diet: [meal({ id: 'p' })], weight: [], sets: [] };
-  const backup = { diet: [meal({ id: 'a' }), meal({ id: 'b' })], weight: [], sets: [] };
+  const phone = { ...empty(), diet: [meal({ id: 'p' })] };
+  const backup = { ...empty(), diet: [meal({ id: 'a' }), meal({ id: 'b' })] };
   const plan = planMerge(phone, backup);
   assert.equal(plan.add.diet.length, 1);
   assert.equal(plan.dupes.diet, 1);
 });
 
 test('merge: after merging the two coffees, merging again adds nothing', () => {
-  const backup = { diet: [meal({ id: 'a' }), meal({ id: 'b' })], weight: [], sets: [] };
-  const plan = planMerge({ diet: [meal({ id: 'a' }), meal({ id: 'b' })], weight: [], sets: [] }, backup);
+  const backup = { ...empty(), diet: [meal({ id: 'a' }), meal({ id: 'b' })] };
+  const plan = planMerge({ ...empty(), diet: [meal({ id: 'a' }), meal({ id: 'b' })] }, backup);
   assert.equal(plan.add.diet.length, 0);
   assert.equal(plan.dupes.diet, 2);
 });

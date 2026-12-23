@@ -1,7 +1,7 @@
 // Diet tab: log meals, daily totals, recent-meal chips, edit/delete.
 // calories and macros are optional; totals only count meals that have numbers.
 
-import { h, todayISO, dateBar, num, fmtNum, toast, onNewDay } from './util.js';
+import { h, todayISO, dateBar, calendar, num, fmtNum, fmtDate, toast, onNewDay } from './util.js';
 import * as store from './storage.js';
 
 const MEALS = ['Breakfast', 'Lunch', 'Dinner', 'Snack'];
@@ -38,11 +38,14 @@ export function refresh() {
 function render() {
   const all = store.getAll('diet');
   const day = all.filter((r) => r.date === state.date);
+  const onDate = (d) => { state.date = d; state.editingId = null; render(); };
   root.replaceChildren(
-    dateBar(state.date, (d) => { state.date = d; state.editingId = null; render(); }),
+    dateBar(state.date, onDate),
+    calendar(state.date, (iso) => all.some((r) => r.date === iso), onDate),
     totalsCard(day),
     formCard(all),
     listCard(day),
+    historyCard(all),
   );
 }
 
@@ -129,6 +132,33 @@ function listCard(day) {
             bits.length ? h('span', { class: 'muted small block' }, bits.join(' · ')) : null,
             r.note ? h('span', { class: 'muted small block' }, r.note) : null)));
     })));
+}
+
+/** Last 7 days with meals, newest first, grouped by day (excludes the selected day,
+ *  which is already shown in listCard above). */
+function historyCard(all) {
+  const byDate = new Map();
+  all.forEach((r) => {
+    if (r.date === state.date) return;
+    if (!byDate.has(r.date)) byDate.set(r.date, []);
+    byDate.get(r.date).push(r);
+  });
+  const dates = [...byDate.keys()].sort((a, b) => b.localeCompare(a)).slice(0, 7);
+  if (!dates.length) return h('div');
+  return h('section', { class: 'card' },
+    h('h2', {}, 'History (last 7 days)'),
+    dates.map((date) => {
+      const rows = byDate.get(date);
+      const kcal = rows.reduce((s, r) => s + (r.kcal || 0), 0);
+      return h('div', { class: 'hist-day' },
+        h('div', { class: 'row between' },
+          h('strong', {}, fmtDate(date)),
+          h('span', { class: 'muted small' }, `${fmtNum(kcal) || 0} kcal`)),
+        h('ul', { class: 'list' }, rows.map((r) => h('li', {},
+          h('button', { class: 'item', onclick: () => startEdit(r) },
+            h('span', { class: 'tag' }, r.meal || '—'),
+            h('span', { class: 'grow' }, r.description))))));
+    }));
 }
 
 // ---- Actions ----

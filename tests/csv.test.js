@@ -7,7 +7,7 @@ import { reconcile, rowStatus, isIncluded, toRecord } from '../js/import/parser.
 import { toCSV } from '../js/backup.js';
 
 const TODAY = '2026-12-23';
-const EMPTY = { diet: [], weight: [], sets: [] };
+const EMPTY = { diet: [], weight: [], sets: [], sessions: [] };
 const read = (text, opts = {}) => {
   const out = parseCSVImport(text, { today: TODAY, ...opts });
   if (out.rows) reconcile(out.rows, opts.current || EMPTY);

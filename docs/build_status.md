@@ -64,8 +64,10 @@ js/app.js               tabs, backup-due dot
 js/util.js              h() DOM builder, dates, num(), toast(msg, undo, ms), onNewDay()
 js/storage.js           the only localStorage access (add, addMany, update, remove, replaceAll, settings, meta)
 js/records.js           TYPES, CSV COLUMNS, norm(), fingerprint(), validRecord(), clean(), renumberSets()
-js/diet.js weight.js workouts.js timer.js   the tabs and the rest timer (Workouts has a Log | History switch)
-js/data-tab.js          backup, import card, CSV export, restore, timer settings
+js/diet.js weight.js workouts.js timer.js   the tabs and the rest timer (Diet/Weight/Workouts have a calendar
+                        with record dots next to the date bar; Workouts has a Log | History switch, and an
+                        optional session marker so a day counts as done with zero sets)
+js/data-tab.js          backup, import card (notes or CSV), CSV export, restore, danger-zone clear-all, timer settings
 js/backup.js            pure: toCSV, buildBackup, parseBackup, planMerge
 js/share.js             share sheet or download fallback
 js/import/parser.js     pure: parseNotes, reconcile, rowStatus, isIncluded, toRecord, plus line parsers
@@ -81,25 +83,45 @@ package.json            "type": "module", npm scripts, devDependencies jsdom + p
 
 ### Testing
 
-- **Unit tests (in the repo):** `node --test` from the project folder. **60/60 pass** (incl. `tests/sw.test.js`: every app file is in `ASSETS`, manifest and icon paths are relative and exist).
+- **Unit tests (in the repo):** `node --test` from the project folder. **62/62 pass** (incl. `tests/sw.test.js`: every app file is in `ASSETS`, manifest and icon paths are relative and exist).
 - **End-to-end (in the repo, `tests/e2e/`):** `npm install` once, then `npm run test:e2e` (or `-- jsdom` / `-- browser`). 3 jsdom + 8 headless Chromium scripts, **11/11 pass** (23 Dec 2026; `browser/offline.mjs` added in Stage 4, served from `/fitness-tracker/`). Each browser script starts its own server on a free port; Chromium path via `CHROMIUM_PATH` or the usual Linux locations. Output goes to `tests/e2e/output/` (git-ignored). Details in `tests/e2e/README.md`.
 - Parser result on the real sample: 46 lines → 45 rows (41 Ready, 4 Check), 9 lines used as dates or exercise names. Nothing dropped.
 
 ## Next steps
+
+### ✅ Done 23 Dec 2026: reconciled two parallel branches of work
+This project was worked on from two Claude sessions at once: this account (no GitHub
+access; hands off a packed `.tgz` via the `incoming` GitHub branch) and a separate
+Claude Code session with direct `git push` access. Each built real features the other
+didn't have, so merging required a manual file-by-file reconciliation rather than a plain
+`git merge` — see `feature/csv-import` branch history for the two independent lines before
+they were combined. Everything below this point is the reconciled result. `sw.js` VERSION
+is now v3.
+
+- **From the direct-push session:** a clear-all "Danger zone" on the Data tab (with Undo);
+  an optional workout session marker (date + note, one per day like weight) so a workout
+  day counts as done with zero sets logged; a collapsed calendar dropdown next to the date
+  bar on Diet/Weight/Workouts with a dot on days that have records; a "last 7 days" history
+  card on Diet, grouped by day.
+- **From this session (below, originally dated with their own VERSION bumps v2–v4,
+  now folded into v3):** spreadsheet (CSV) import, the `touch-action: manipulation` fix,
+  and the Workouts Log | History switch.
+- The Workouts History view (below) was extended during reconciliation to also show
+  session-only days ("Workout logged", no exercise lines) alongside days with sets.
 
 ### ✅ Done 23 Dec 2026: Spreadsheet (CSV) import (step 1 of the agreed import plan)
 - Data tab "Import" card: **Paste notes** or **Spreadsheet (CSV)**. Same import screen, preview, editor, duplicates and Undo.
 - One type per file, guessed from headers (Workouts if exercise + reps, Diet if description/kcal, else Weight), changeable. Each column matched by name and reassignable or ignored; one column per field. Set numbers come from row order (set columns ignored).
 - Values: dates via the notes date reader (D/M), "60 kg", "62,5", "1,200" kcal, lb converted, yes/no/W warm-up, effort and meal words; anything unknown goes to the note with a reason, bad numbers/dates leave the row "Needs fixing". Strips the export's formula-guard apostrophe, so the app's own CSVs round-trip exactly. .xlsx/.numbers files get an "export as CSV" message.
 - Known limit: "warm up" written in a Notes column stays a note (not the warm-up flag).
-- Remaining agreed steps, one at a time: 2) paste from a spreadsheet (tab-separated) into the paste box, 3) Apple Health weight via an iOS Shortcut (not decided), 4) app presets (Strong, Hevy, MyFitnessPal) only if she uses them. `sw.js` VERSION v4.
+- Remaining agreed steps, one at a time: 2) paste from a spreadsheet (tab-separated) into the paste box, 3) Apple Health weight via an iOS Shortcut (not decided), 4) app presets (Strong, Hevy, MyFitnessPal) only if she uses them.
 
 ### ✅ Fixed 23 Dec 2026: iPhone zoomed in on quick taps (top-left ‹ Previous day)
-- Cause: iOS double-tap zoom. Fix: `touch-action: manipulation` on `html` (pinch zoom still works). Check added to `browser/layout.mjs`. `sw.js` VERSION v3. Needs confirming on the iPhone.
+- Cause: iOS double-tap zoom. Fix: `touch-action: manipulation` on `html` (pinch zoom still works). Check added to `browser/layout.mjs`. Needs confirming on the iPhone.
 
 ### ✅ Done 23 Dec 2026: Workouts history view
-- Log | History switch at the top of the Workouts tab (tab bar stays at 4). History lists workout days newest first, one card per day ("2 exercises · 8 sets"), one line per exercise: `W 47.5×10 · 42.5×8 · 45×8 ×2` (identical consecutive sets collapsed). Tapping a day opens it in Log on that date for editing. Effort and notes are not shown in History.
-- New e2e `browser/workout-history.mjs`. `core-logging.mjs` no longer hardcodes a date; `offline.mjs` reads VERSION from sw.js. `sw.js` VERSION bumped to v2. Switch gap is 8px so Log set still clears the timer on iPhone 13 (2px clearance, tight).
+- Log | History switch at the top of the Workouts tab (tab bar stays at 4). History lists workout days newest first, one card per day ("2 exercises · 8 sets", or "Workout logged" for a session-only day), one line per exercise: `W 47.5×10 · 42.5×8 · 45×8 ×2` (identical consecutive sets collapsed). Tapping a day opens it in Log on that date for editing. Effort and notes are not shown in History.
+- New e2e `browser/workout-history.mjs`. `core-logging.mjs` no longer hardcodes a date; `offline.mjs` reads VERSION from sw.js. Switch gap is 8px so Log set still clears the timer on iPhone 13 (2px clearance, tight).
 
 ### ✅ Done 21 Dec 2026: e2e tests moved into the repo
 Portable, renamed, split into `jsdom/` and `browser/`, shared `helpers.mjs`, `npm run test:e2e`. `node --test` still runs install-free (46/46) and doesn't pick up the e2e scripts.
