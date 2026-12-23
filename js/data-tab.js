@@ -1,4 +1,4 @@
-// Data tab: backup (JSON), Apple Notes import, CSV export, restore (Merge / Replace),
+// Data tab: backup (JSON), import (Apple Notes or CSV), CSV export, restore (Merge / Replace),
 // rest timer settings.
 
 import { h, todayISO, toISO, fmtDate, fmtShort, toast } from './util.js';
@@ -13,7 +13,7 @@ const STALE_DAYS = 7; // iOS may clear web app data after about 7 days unused
 
 let root;
 let restore = null; // open restore preview: { error } or { backup, invalid, fileName }
-let importing = false; // showing the import screen instead of the Data cards
+let importing = false; // false, or the import screen's source ('notes' | 'csv') shown instead of the Data cards
 
 export function init(el) { root = el; render(); }
 export const refresh = () => render();
@@ -39,7 +39,7 @@ export function backupStale() {
 
 function render() {
   if (importing) {
-    importUI.open(root, () => { importing = false; render(); window.scrollTo({ top: 0 }); });
+    importUI.open(root, () => { importing = false; render(); window.scrollTo({ top: 0 }); }, importing);
     return;
   }
   const data = current();
@@ -48,10 +48,13 @@ function render() {
 }
 
 function importCard() {
+  const go = (source) => () => { importing = source; render(); window.scrollTo({ top: 0 }); };
   return h('section', { class: 'card' },
-    h('h2', {}, 'Import from Apple Notes'),
-    h('p', { class: 'muted small' }, 'Paste note text and check every row before anything is saved.'),
-    h('button', { class: 'btn wide', onclick: () => { importing = true; render(); window.scrollTo({ top: 0 }); } }, 'Import notes'));
+    h('h2', {}, 'Import'),
+    h('p', { class: 'muted small' }, 'From Apple Notes or a spreadsheet. You check every row before anything is saved.'),
+    h('div', { class: 'row' },
+      h('button', { class: 'btn grow', onclick: go('notes') }, 'Paste notes'),
+      h('button', { class: 'btn grow', onclick: go('csv') }, 'Spreadsheet (CSV)')));
 }
 
 // ---------------------------------------------------------------- Backup

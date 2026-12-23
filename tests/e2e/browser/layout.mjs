@@ -26,6 +26,8 @@ for (const d of devices) {
     main{padding-bottom:calc(var(--tabbar) + ${d.bottom}px + 96px)!important}` });
 
   console.log(`\n== ${d.name} ==`);
+  // Double-tap zoom off (iOS zoomed on quick taps of ‹ Previous day); pinch zoom is untouched.
+  ok(await page.evaluate(() => getComputedStyle(document.documentElement).touchAction) === 'manipulation', 'no double-tap zoom (touch-action: manipulation)');
   // #2 font size of diet number boxes
   await page.click('#tab-diet');
   const fonts = await page.$$eval('#panel-diet .field input', (es) => es.map((e) => getComputedStyle(e).fontSize));

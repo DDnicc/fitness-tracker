@@ -1,7 +1,9 @@
 // PWA and offline: manifest and icons load, no 404s, the service worker caches the app,
 // old caches are removed, and the app opens and saves entries with the network off.
 // Served from /fitness-tracker/ like GitHub Pages, to catch any absolute path. Chromium.
-import { startServer, launchBrowser, checker } from '../helpers.mjs';
+import { startServer, launchBrowser, checker, ROOT } from '../helpers.mjs';
+import fs from 'node:fs';
+import path from 'node:path';
 
 const { ok, done } = checker();
 const server = await startServer({ base: '/fitness-tracker/' });
@@ -31,7 +33,8 @@ const caches = await page.evaluate(async () => {
   const names = await caches.keys();
   return { names, count: (await (await caches.open(names[0])).keys()).length };
 });
-ok(caches.names.join() === 'fitness-v1', `one versioned cache, old one deleted -> ${caches.names.join(', ')}`);
+const swVersion = fs.readFileSync(path.join(ROOT, 'sw.js'), 'utf8').match(/const VERSION = '([^']+)'/)[1];
+ok(caches.names.join() === `fitness-${swVersion}`, `one versioned cache, old one deleted -> ${caches.names.join(', ')}`);
 ok(caches.count >= 20, `app files cached -> ${caches.count}`);
 
 // ---------- manifest and icons ----------
@@ -69,7 +72,7 @@ await page.goto(server.url + '?source=homescreen');
 ok(await page.isVisible('#panel-diet .item:has-text("banana")') || (await page.click('#tab-diet'), await page.isVisible('#panel-diet .item:has-text("banana")')),
   'offline: reopening with a query string still loads the app, meal still there');
 await page.click('#tab-data');
-await page.click('text=Import notes');
+await page.click('button:text-is("Paste notes")');
 ok(await page.isVisible('text=Import from Apple Notes'), 'offline: import screen works');
 await ctx.setOffline(false);
 

@@ -15,6 +15,7 @@ const WEIGHT_STEP = 2.5;
 const state = {
   date: todayISO(), exercise: '', weight: '', reps: '', warmup: false,
   effort: '', note: '', showNote: false, editingId: null,
+  view: 'log', // 'log' | 'history'
 };
 
 // Sets are optional: the main record of "I worked out today" is this session
@@ -128,8 +129,11 @@ export function init(root) {
   el.dateSlot = h('div');
   el.calSlot = h('div');
   el.sessionWrap = h('div');
+  el.views = ['log', 'history'].map((v) => h('button', { onclick: () => setView(v) },
+    v === 'log' ? 'Log' : 'History'));
+  el.logView = h('div', {}, el.dateSlot, el.calSlot, el.sessionWrap, el.form, el.today);
   el.history = h('div');
-  root.replaceChildren(el.dateSlot, el.calSlot, el.sessionWrap, el.form, el.today, el.history);
+  root.replaceChildren(h('div', { class: 'seg view-switch' }, el.views), el.logView, el.history);
   renderDate();
   refresh();
 
@@ -155,8 +159,26 @@ export function refresh() {
   renderToday();
   renderSession();
   renderCalendar();
-  renderHistory();
   syncFields();
+  renderView();
+}
+
+// ---- Log | History switch ----
+function setView(v) {
+  state.view = v;
+  renderView();
+  window.scrollTo(0, 0);
+}
+
+function renderView() {
+  el.views.forEach((b, i) => {
+    const on = state.view === (i === 0 ? 'log' : 'history');
+    b.classList.toggle('on', on);
+    b.setAttribute('aria-pressed', on);
+  });
+  el.logView.hidden = state.view !== 'log';
+  el.history.hidden = state.view !== 'history';
+  if (state.view === 'history') renderHistory();
 }
 
 function renderCalendar() {
@@ -277,40 +299,56 @@ function renderToday() {
               ? h('span', { class: 'muted small block' }, [s.effort, s.note].filter(Boolean).join(' · ')) : null))))))));
 }
 
-/** Last 7 days with sets or a session marker, newest first, grouped by day (excludes
- *  the selected day, which is already shown in renderToday above). */
+/** One exercise's sets on one line: "47.5×10 · 42.5×8 · 45×8 ×2" (identical
+ *  consecutive sets collapsed), warm-ups prefixed "W ". */
+export function setsLine(sets) {
+  const parts = [];
+  sets.forEach((s) => {
+    const text = `${s.warmup ? 'W ' : ''}${fmtNum(s.weight_kg)}×${fmtNum(s.reps)}`;
+    const prev = parts[parts.length - 1];
+    if (prev && prev.text === text) prev.n += 1;
+    else parts.push({ text, n: 1 });
+  });
+  return parts.map((p) => (p.n > 1 ? `${p.text} ×${p.n}` : p.text)).join(' · ');
+}
+
+/** Every workout day, newest first: one card per day, one line per exercise.
+ *  A day with only a session marker (no sets) shows as "Workout logged". Tapping
+ *  a day opens it in Log view on that date for editing. */
 function renderHistory() {
   const sets = allSets();
   const sessions = store.getAll('sessions');
-  const dates = new Set();
-  sets.forEach((r) => { if (r.date !== state.date) dates.add(r.date); });
-  sessions.forEach((r) => { if (r.date !== state.date) dates.add(r.date); });
-  const recent = [...dates].sort((a, b) => b.localeCompare(a)).slice(0, 7);
-  if (!recent.length) { el.history.replaceChildren(); return; }
-
-  el.history.replaceChildren(h('section', { class: 'card' },
-    h('h2', {}, 'History (last 7 days)'),
-    recent.map((date) => {
-      const daySets = sets.filter((r) => r.date === date);
-      const session = sessions.find((r) => r.date === date);
-      const groups = [];
-      daySets.forEach((r) => {
-        let g = groups.find((x) => norm(x.name) === norm(r.exercise));
-        if (!g) { g = { name: r.exercise, sets: [] }; groups.push(g); }
-        g.sets.push(r);
-      });
-      return h('div', { class: 'hist-day' },
-        h('div', { class: 'row between' },
-          h('strong', {}, fmtDate(date)),
-          !groups.length && h('span', { class: 'muted small' }, 'Workout logged')),
-        session && session.note ? h('div', { class: 'muted small' }, session.note) : null,
-        groups.map((g) => h('div', {},
-          h('div', { class: 'muted small' }, g.name),
-          h('ul', { class: 'list' }, g.sets.sort(bySetNo).map((s) => h('li', {},
-            h('button', { class: 'item', onclick: () => startEdit(s) },
-              h('span', { class: 'tag' }, s.set_no),
-              h('span', { class: 'grow' }, `${s.warmup ? 'Warm-up · ' : ''}${fmtNum(s.weight_kg)} kg × ${fmtNum(s.reps)}`))))))));
-    })));
+  const byDate = new Map();
+  sets.forEach((r) => {
+    if (!byDate.has(r.date)) byDate.set(r.date, []);
+    byDate.get(r.date).push(r);
+  });
+  const dates = new Set([...byDate.keys(), ...sessions.map((r) => r.date)]);
+  const sorted = [...dates].sort().reverse();
+  if (!sorted.length) {
+    el.history.replaceChildren(h('p', { class: 'muted' }, 'No workouts yet. Log a set or a workout day and it shows up here.'));
+    return;
+  }
+  el.history.replaceChildren(...sorted.map((date) => {
+    const daySets = byDate.get(date) || [];
+    const session = sessions.find((r) => r.date === date);
+    const groups = [];
+    daySets.forEach((r) => {
+      let g = groups.find((x) => norm(x.name) === norm(r.exercise));
+      if (!g) { g = { name: r.exercise, sets: [] }; groups.push(g); }
+      g.sets.push(r);
+    });
+    return h('button', { class: 'card day', onclick: () => { onDate(date); renderDate(); setView('log'); } },
+      h('div', { class: 'row' },
+        h('strong', { class: 'grow' }, fmtDate(date)),
+        h('span', { class: 'muted small' }, groups.length
+          ? `${groups.length} exercise${groups.length === 1 ? '' : 's'} · ${daySets.length} set${daySets.length === 1 ? '' : 's'}`
+          : 'Workout logged')),
+      session && session.note ? h('div', { class: 'muted small' }, session.note) : null,
+      ...groups.map((g) => h('div', {},
+        h('div', {}, g.name),
+        h('div', { class: 'muted small' }, setsLine(g.sets.sort(bySetNo))))));
+  }));
 }
 
 // ---- Actions ----

@@ -1,5 +1,7 @@
 // Core logging on all four tabs (Stage 1), in jsdom. Not a substitute for a real iPhone.
-import { jsdomPage, appModuleUrl, checker } from '../helpers.mjs';
+import { jsdomPage, appModuleUrl, checker, ROOT } from '../helpers.mjs';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const w = await jsdomPage();
 const { ok, done } = checker();
@@ -81,7 +83,8 @@ ok(sets.join() === '1,2', 'workout: undo restores numbering -> ' + sets.join());
 
 // last-session pre-fill on a later date
 const dateInput = $('input[type=date]', wo);
-dateInput.value = '2026-12-22'; fire(dateInput, 'change');
+const { todayISO, addDays } = await import(pathToFileURL(path.join(ROOT, 'js/util.js')).href);
+dateInput.value = addDays(todayISO(), 1); fire(dateInput, 'change'); // any day after the sets just logged
 type(ex, 'assisted pull up'); fire(ex, 'change');
 ok(/Last session/.test($('.last', wo).textContent), 'workout: last session shown on a later date');
 ok($('input[aria-label="Weight in kg"]', wo).value === '47.5', 'workout: pre-filled from last session');

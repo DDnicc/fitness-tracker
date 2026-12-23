@@ -20,7 +20,7 @@ await page.reload();
 
 // ---------- open import, paste sample, preview ----------
 await page.click('#tab-data');
-await page.click('text=Import notes');
+await page.click('button:text-is("Paste notes")');
 ok(await page.isVisible('text=Import from Apple Notes'), 'import screen opens from the Data tab');
 await page.fill('textarea.paste', sample);
 await page.click('button:text-is("Preview")');
@@ -96,7 +96,7 @@ ok(/Add a date/.test(await row(1).textContent()) && /Add the exercise name/.test
 
 // ---------- back to Data, then Workouts uses imported history ----------
 await page.click('button:text-is("‹ Back")');
-ok(await page.isVisible('text=Import notes'), 'Back returns to the Data tab');
+ok(await page.isVisible('button:text-is("Paste notes")'), 'Back returns to the Data tab');
 await page.click('#tab-workouts');
 await page.fill('input[aria-label=Exercise]', 'assisted pull up');
 await page.press('input[aria-label=Exercise]', 'Tab');

@@ -1,5 +1,6 @@
-// Import screen: paste Apple Notes text, preview every parsed row, fix or untick
-// rows, then import. Nothing is saved until you tap Import.
+// Import screen: paste Apple Notes text or choose a spreadsheet (CSV) file, preview
+// every row, fix or untick rows, then import. Nothing is saved until you tap Import.
+// Both sources produce the same rows, so the preview, editor, commit and Undo are shared.
 
 import { h, fmtShort, num, toast } from '../util.js';
 import * as store from '../storage.js';
@@ -7,6 +8,7 @@ import { TYPES, renumberSets } from '../records.js';
 import {
   parseNotes, reconcile, rowStatus, problems, isIncluded, toRecord, DEFAULT_YEAR,
 } from './parser.js';
+import { parseCSVImport, FIELDS, TYPE_LABELS } from './csv.js';
 
 const MODES = [['mixed', 'Mixed notes'], ['diet', 'Diet'], ['weight', 'Weight'], ['workouts', 'Workouts']];
 const STATUS = {
@@ -17,16 +19,22 @@ const MEALS = ['', 'Breakfast', 'Lunch', 'Dinner', 'Snack'];
 const EFFORTS = ['', 'Good', 'OK', 'Difficult', 'Very difficult'];
 
 // `dirty` = you've edited or (un)ticked rows since the last parse.
-const state = { mode: 'mixed', year: String(DEFAULT_YEAR), text: '', rows: null, stats: null, editing: null, draft: null, dirty: false };
+// source: 'notes' | 'csv'. csv = { fileName, text, headers, sample, type, cols, rowCount, error } for the chosen file.
+const state = { source: 'notes', mode: 'mixed', year: String(DEFAULT_YEAR), text: '', csv: null,
+  rows: null, stats: null, editing: null, draft: null, dirty: false };
 let root;
 let onClose;
 let isOpen = false;
 let footerBtn = null;
 
-export function open(el, close) {
+export function open(el, close, source = 'notes') {
   root = el;
   onClose = close;
   isOpen = true;
+  // Switching between notes and CSV starts a fresh preview (ask first if it has edits).
+  if (source !== state.source && (!state.rows || okToDiscard())) {
+    Object.assign(state, { source, rows: null, stats: null, editing: null, draft: null, dirty: false });
+  }
   // Data may have changed since the preview was made (e.g. imported or restored
   // elsewhere), so recheck "already imported" and clashes before showing it again.
   if (state.rows) reconcile(state.rows, current());
@@ -38,15 +46,16 @@ const current = () => Object.fromEntries(TYPES.map((t) => [t, store.getAll(t)]))
 /** Re-reading the note throws away preview edits, so ask first if there are any. */
 function okToDiscard() {
   if (!state.rows || !state.dirty) return true;
-  return confirm('This reads the note again from scratch and discards your changes to the preview. Continue?');
+  const what = state.source === 'csv' ? 'file' : 'note';
+  return confirm(`This reads the ${what} again from scratch and discards your changes to the preview. Continue?`);
 }
 
 function render() {
   root.replaceChildren(
     h('div', { class: 'row imp-head' },
       h('button', { class: 'btn', onclick: () => { isOpen = false; onClose(); } }, '‹ Back'),
-      h('h2', { class: 'imp-title grow' }, 'Import from Apple Notes')),
-    inputCard(),
+      h('h2', { class: 'imp-title grow' }, state.source === 'csv' ? 'Import a spreadsheet (CSV)' : 'Import from Apple Notes')),
+    state.source === 'csv' ? fileCard() : inputCard(),
     state.rows ? previewCard() : null,
   );
 }
@@ -105,6 +114,75 @@ function reparse() {
   render();
 }
 
+// ---------------------------------------------------------------- CSV file
+
+function fileCard() {
+  const c = state.csv;
+  // Same picker as Restore: a real <label> opens the iOS picker natively, and no
+  // `accept` filter, because iOS can grey out .csv files.
+  const picker = h('label', { class: 'btn wide file-btn' + (c ? '' : ' primary') }, c ? 'Choose another file' : 'Choose CSV file',
+    h('input', { type: 'file', class: 'visually-hidden', onchange: (e) => { readFile(e.target.files[0]); e.target.value = ''; } }));
+  const kids = [h('p', { class: 'muted small' },
+    'One kind of record per file: workouts, meals or weigh-ins, with column names in the first row. '
+    + 'Excel or Numbers? Export as CSV first. Nothing is saved until you tap Import.')];
+  if (c && c.error) kids.push(h('p', { class: 'error' }, c.error));
+  if (c && !c.error) {
+    kids.push(h('div', {}, h('strong', {}, c.fileName), h('span', { class: 'muted small' }, ` · ${c.rowCount} row${c.rowCount === 1 ? '' : 's'}`)),
+      h('div', { class: 'muted small' }, 'This file has'),
+      h('div', { class: 'seg wrap' }, Object.entries(TYPE_LABELS).map(([t, label]) =>
+        h('button', { class: c.type === t ? 'on' : '', 'aria-pressed': String(c.type === t),
+          onclick: () => { if (c.type === t || !okToDiscard()) return; c.type = t; c.cols = null; reparseCSV(); } }, label))),
+      c.type ? columnsView(c) : h('p', { class: 'imp-why small' }, 'Couldn’t tell from the column names. Choose what this file has.'));
+  }
+  kids.push(picker);
+  return h('section', { class: 'card' }, ...kids);
+}
+
+/** Each column name with what it's read as. Change one to fix a wrong guess. */
+function columnsView(c) {
+  const fields = FIELDS[c.type];
+  return h('div', { class: 'imp-cols' },
+    h('div', { class: 'muted small' }, 'Columns'),
+    ...c.headers.map((name, i) => h('label', { class: 'field inline' },
+      h('span', { class: 'grow' }, name || `Column ${i + 1}`, c.sample[i] ? h('span', { class: 'muted block' }, `e.g. ${c.sample[i]}`) : null),
+      h('select', { 'aria-label': `Column ${name || i + 1} is`,
+        onchange: (e) => {
+          if (!okToDiscard()) { render(); return; }
+          const f = e.target.value;
+          c.cols = c.cols.map((x, j) => (j === i ? f : x === f ? '' : x)); // one column per field
+          reparseCSV();
+        } },
+      h('option', { value: '', selected: c.cols[i] ? null : true }, 'Ignore'),
+      ...Object.entries(fields).map(([f, label]) => h('option', { value: f, selected: c.cols[i] === f ? true : null }, label))))));
+}
+
+async function readFile(file) {
+  if (!file) return;
+  if (!okToDiscard()) return;
+  let text;
+  try { text = await file.text(); } catch { text = null; }
+  state.csv = { fileName: file.name, text };
+  if (text == null) state.csv.error = 'Couldn’t read that file. Try choosing it again.';
+  reparseCSV();
+  root.querySelector('.imp-preview')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/** Read the chosen file again with its type and columns. Clears earlier edits. */
+function reparseCSV() {
+  const c = state.csv;
+  Object.assign(state, { rows: null, stats: null, editing: null, draft: null, dirty: false });
+  if (!c || c.text == null) { render(); return; }
+  const out = parseCSVImport(c.text, { type: c.type, cols: c.cols, year: validYear() || DEFAULT_YEAR });
+  if (out.error) { c.error = out.error; render(); return; }
+  c.error = '';
+  Object.assign(c, { headers: out.headers, sample: out.sample, type: out.type, cols: out.cols, rowCount: out.stats.lines });
+  if (out.type) {
+    reconcile(out.rows, current());
+    Object.assign(state, { rows: out.rows, stats: out.stats });
+  }
+  render();
+}
+
 // ---------------------------------------------------------------- preview
 
 function previewCard() {
@@ -116,9 +194,12 @@ function previewCard() {
   updateFooter();
   return h('section', { class: 'card imp-preview' },
     h('h2', {}, 'Preview'),
-    h('div', {}, `${rows.length} rows from ${state.stats.lines} lines: ${parts.join(', ')}.`),
-    h('div', { class: 'muted small' },
-      `${state.stats.context} lines were used as dates or exercise names. Tap Edit to fix a row; untick rows you don’t want.`),
+    state.source === 'csv'
+      ? h('div', {}, `${rows.length} rows: ${parts.join(', ')}.`)
+      : h('div', {}, `${rows.length} rows from ${state.stats.lines} lines: ${parts.join(', ')}.`),
+    h('div', { class: 'muted small' }, state.source === 'csv'
+      ? 'Tap Edit to fix a row; untick rows you don’t want.'
+      : `${state.stats.context} lines were used as dates or exercise names. Tap Edit to fix a row; untick rows you don’t want.`),
     rows.length ? h('ul', { class: 'imp-list' }, rows.map(rowView)) : h('p', { class: 'muted' }, 'Nothing found to import.'),
     h('div', { class: 'imp-footer row' }, footerBtn));
 }
@@ -264,7 +345,7 @@ function commit() {
   chosen.forEach((r) => by[r.type].push(toRecord(r)));
 
   // Remember exactly what this import changes, so Undo can reverse it.
-  const snapshot = { text: state.text, rows: state.rows, stats: state.stats, dirty: state.dirty };
+  const snapshot = { source: state.source, text: state.text, csv: state.csv, rows: state.rows, stats: state.stats, dirty: state.dirty };
   const added = { diet: [], sets: [], weight: [] };
   const replaced = []; // weigh-ins overwritten by a ticked clash: { id, kg }
   const ids = (saved) => (saved || []).map((r) => r.id);
@@ -285,7 +366,7 @@ function commit() {
   }
   const msg = [by.diet.length && `${by.diet.length} meals`, by.sets.length && `${by.sets.length} sets`,
     by.weight.length && `${by.weight.length} weigh-ins`].filter(Boolean).join(', ');
-  Object.assign(state, { text: '', rows: null, stats: null, editing: null, draft: null, dirty: false });
+  Object.assign(state, { text: '', csv: null, rows: null, stats: null, editing: null, draft: null, dirty: false });
   render();
   window.scrollTo({ top: 0 });
   toast(`Imported ${msg}`, () => undoImport(added, replaced, snapshot), 10000);
