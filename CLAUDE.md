@@ -1,6 +1,11 @@
-# CLAUDE.md
+---
+name: fitness-tracker
+stack: vanilla HTML/CSS/JS ES modules, no build step
+deploy: GitHub Pages — see docs/deploy.md
+status: active
+---
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+# CLAUDE.md
 
 ## What this is
 
